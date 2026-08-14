@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+
+# KiCad backups written by this bridge's file-level edits
+*.bak
+*-backups/
+fp-info-cache
+
+# Default output locations for the export tools
+bridge-output/
+fabrication/

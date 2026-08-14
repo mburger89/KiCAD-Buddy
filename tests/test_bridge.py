@@ -1,0 +1,419 @@
+"""Tests that run without KiCad installed.
+
+Anything touching the live IPC API needs a running KiCad, so these cover the
+parts that must be right on their own: the S-expression codec, schematic
+editing, library-table resolution and project discovery.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from kicad_bridge import config, libs, schdoc, sexpr
+from kicad_bridge.schdoc import Schematic
+from kicad_bridge.sexpr import Sym
+
+SAMPLE_SCH = """\
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "1111aaaa-0000-0000-0000-000000000001")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers (hide yes))
+			(property "Reference" "R" (at 2.032 0 90))
+			(property "Value" "R" (at 0 0 90))
+			(symbol "R_0_1"
+				(rectangle (start -1.016 -2.54) (end 1.016 2.54))
+			)
+		)
+	)
+	(wire
+		(pts (xy 100 100) (xy 120 100))
+		(stroke (width 0) (type default))
+		(uuid "2222bbbb-0000-0000-0000-000000000002")
+	)
+	(label "VBUS" (at 100 100 0) (uuid "3333cccc-0000-0000-0000-000000000003"))
+	(symbol
+		(lib_id "Device:R")
+		(at 110 90 0)
+		(unit 1)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "4444dddd-0000-0000-0000-000000000004")
+		(property "Reference" "R1" (at 112 88 0))
+		(property "Value" "10k" (at 112 92 0))
+		(property "Footprint" "Resistor_SMD:R_0402_1005Metric" (at 110 90 0))
+		(pin "1" (uuid "5555eeee-0000-0000-0000-000000000005"))
+		(pin "2" (uuid "6666ffff-0000-0000-0000-000000000006"))
+		(instances
+			(project "demo"
+				(path "/1111aaaa-0000-0000-0000-000000000001" (reference "R1") (unit 1))
+			)
+		)
+	)
+)
+"""
+
+SAMPLE_SYM_LIB = """\
+(kicad_symbol_lib
+	(version 20241209)
+	(generator "kicad_symbol_editor")
+	(symbol "MyPart"
+		(property "Reference" "U" (at 0 0 0))
+		(property "Value" "MyPart" (at 0 0 0))
+		(property "Description" "A test part" (at 0 0 0))
+		(property "ki_keywords" "test widget" (at 0 0 0))
+		(symbol "MyPart_1_1"
+			(pin bidirectional line (at 0 5.08 270) (length 2.54)
+				(name "IO") (number "1")
+			)
+		)
+	)
+)
+"""
+
+
+@pytest.fixture()
+def project(tmp_path: Path) -> Path:
+    (tmp_path / "demo.kicad_sch").write_text(SAMPLE_SCH)
+    (tmp_path / "demo.kicad_pcb").write_text('(kicad_pcb (version 20241229) (generator "pcbnew"))')
+    (tmp_path / "demo.kicad_pro").write_text("{}")
+    return tmp_path
+
+
+# ---------------------------------------------------------------- sexpr
+
+
+def test_sexpr_roundtrip_preserves_structure():
+    root = sexpr.parse(SAMPLE_SCH)
+    again = sexpr.parse(sexpr.dumps(root))
+    assert root == again
+
+
+def test_sexpr_distinguishes_symbols_from_strings():
+    root = sexpr.parse('(demo (flag yes) (name "yes"))')
+    flag = sexpr.find_first(root, "flag")
+    name = sexpr.find_first(root, "name")
+    assert isinstance(flag[1], Sym)
+    assert isinstance(name[1], str) and not isinstance(name[1], Sym)
+    assert '(name "yes")' in sexpr.dumps(root)
+    assert "(flag yes)" in sexpr.dumps(root)
+
+
+def test_sexpr_escapes_quotes_and_newlines():
+    root = [Sym("text"), 'a "quoted" line\nand another']
+    assert sexpr.parse(sexpr.dumps(root))[1] == 'a "quoted" line\nand another'
+
+
+def test_sexpr_rejects_unbalanced_input():
+    with pytest.raises(ValueError):
+        sexpr.parse("(a (b)")
+
+
+def test_set_value_creates_missing_node():
+    root = [Sym("thing")]
+    sexpr.set_value(root, "dnp", Sym("yes"))
+    assert sexpr.get_value(root, "dnp") == "yes"
+
+
+# ------------------------------------------------------------- schematic
+
+
+def test_schematic_reads_symbols_and_skips_lib_cache(project: Path):
+    document = Schematic.load(project / "demo.kicad_sch")
+    symbols = list(document.symbols())
+    assert len(symbols) == 1
+    data = schdoc.describe_symbol(symbols[0])
+    assert data["reference"] == "R1"
+    assert data["value"] == "10k"
+    assert data["footprint"].endswith("R_0402_1005Metric")
+    assert data["position"] == {"x_mm": 110.0, "y_mm": 90.0, "rotation_deg": 0.0}
+    assert data["in_bom"] is True and data["dnp"] is False
+
+
+def test_set_property_updates_and_creates(project: Path):
+    from kicad_bridge.tools.schematic import _set_property
+
+    document = Schematic.load(project / "demo.kicad_sch")
+    symbol = document.find_symbol("R1")
+    _set_property(symbol, "Value", "22k")
+    _set_property(symbol, "MPN", "RC0402FR-0722KL")
+    document.save()
+
+    reloaded = Schematic.load(project / "demo.kicad_sch")
+    props = sexpr.prop_dict(reloaded.find_symbol("R1"))
+    assert props["Value"] == "22k"
+    assert props["MPN"] == "RC0402FR-0722KL"
+    assert (project / "demo.kicad_sch.bak").exists()
+
+
+def test_save_output_is_reparseable(project: Path):
+    document = Schematic.load(project / "demo.kicad_sch")
+    document.save()
+    Schematic.load(project / "demo.kicad_sch")  # must not raise
+
+
+def test_make_symbol_instance_is_wellformed():
+    node = schdoc.make_symbol_instance(
+        lib_id="Device:C",
+        reference="C7",
+        value="100n",
+        x_mm=50.8,
+        y_mm=76.2,
+        footprint="Capacitor_SMD:C_0402_1005Metric",
+        extra_properties={"MPN": "CL05B104KO5NNNC"},
+        project_name="demo",
+    )
+    props = sexpr.prop_dict(node)
+    assert props["Reference"] == "C7"
+    assert props["MPN"] == "CL05B104KO5NNNC"
+    assert sexpr.get_value(node, "lib_id") == "Device:C"
+    instances = sexpr.find_first(node, "instances")
+    assert instances is not None
+    path = sexpr.find_first(sexpr.find_first(instances, "project"), "path")
+    assert sexpr.get_value(path, "reference") == "C7"
+    # writing is idempotent: parse(dump(x)) dumps identically
+    text = sexpr.dumps(node)
+    assert sexpr.dumps(sexpr.parse(text)) == text
+
+
+def test_find_and_delete_by_uuid(project: Path):
+    document = Schematic.load(project / "demo.kicad_sch")
+    found = document.find_by_uuid("2222bbbb-0000-0000-0000-000000000002")
+    assert found is not None
+    parent, node = found
+    assert str(node[0]) == "wire"
+    parent.remove(node)
+    document.save()
+    assert Schematic.load(project / "demo.kicad_sch").find_by_uuid(
+        "2222bbbb-0000-0000-0000-000000000002"
+    ) is None
+
+
+def test_label_constructors():
+    local = schdoc.make_label("VBUS", 10, 20)
+    glob = schdoc.make_label("VBUS", 10, 20, kind="global", shape="output")
+    assert str(local[0]) == "label"
+    assert str(glob[0]) == "global_label"
+    assert sexpr.get_value(glob, "shape") == "output"
+    with pytest.raises(ValueError):
+        schdoc.make_label("X", 0, 0, kind="nonsense")
+
+
+# ------------------------------------------------------------- libraries
+
+
+def test_library_table_parsing_and_variable_expansion(tmp_path: Path, monkeypatch):
+    lib_dir = tmp_path / "lib"
+    lib_dir.mkdir()
+    (lib_dir / "MyLib.kicad_sym").write_text(SAMPLE_SYM_LIB)
+    (tmp_path / "sym-lib-table").write_text(
+        '(sym_lib_table (version 7)\n'
+        '  (lib (name "MyLib")(type "KiCad")(uri "${KIPRJMOD}/lib/MyLib.kicad_sym")'
+        '(options "")(descr "test"))\n)'
+    )
+    monkeypatch.setattr(config, "kicad_config_dirs", lambda: [])
+    libs.kicad_path_vars.cache_clear()
+
+    entries = libs.library_tables("sym", tmp_path)
+    assert [e.nickname for e in entries] == ["MyLib"]
+
+    resolved = libs.resolve_library("MyLib", "sym", tmp_path)
+    assert resolved == lib_dir / "MyLib.kicad_sym"
+
+    found = libs.search_symbols("widget", tmp_path)
+    assert found and found[0]["lib_id"] == "MyLib:MyPart"
+
+    definition = libs.extract_symbol_definition("MyLib:MyPart", tmp_path)
+    assert definition is not None
+    assert definition[1] == "MyLib:MyPart"
+    # sub-unit symbols get renamed to match the new key
+    child_names = [
+        str(c[1]) for c in sexpr.find_all(definition, "symbol") if len(c) > 1
+    ]
+    assert child_names == ["MyLib:MyPart_1_1"]
+
+
+def test_extract_symbol_definition_returns_a_copy(tmp_path: Path, monkeypatch):
+    lib_dir = tmp_path / "lib"
+    lib_dir.mkdir()
+    library = lib_dir / "MyLib.kicad_sym"
+    library.write_text(SAMPLE_SYM_LIB)
+    (tmp_path / "sym-lib-table").write_text(
+        '(sym_lib_table (lib (name "MyLib")(type "KiCad")'
+        f'(uri "{library}")(options "")(descr "")))'
+    )
+    monkeypatch.setattr(config, "kicad_config_dirs", lambda: [])
+    libs.kicad_path_vars.cache_clear()
+
+    definition = libs.extract_symbol_definition("MyLib:MyPart", tmp_path)
+    definition.append([Sym("mutation"), 1])
+    on_disk = libs.load_symbol_library(library)
+    assert sexpr.find_first(sexpr.find_first(on_disk, "symbol"), "mutation") is None
+
+
+# ---------------------------------------------------------------- config
+
+
+def test_resolve_project_from_directory(project: Path):
+    session = config.resolve_project(str(project))
+    assert Path(session.project_dir) == project
+    assert session.board_file.endswith("demo.kicad_pcb")
+    assert session.schematic_file.endswith("demo.kicad_sch")
+
+
+def test_resolve_project_from_board_file(project: Path):
+    session = config.resolve_project(str(project / "demo.kicad_pcb"))
+    assert session.schematic_file.endswith("demo.kicad_sch")
+
+
+def test_resolve_project_rejects_empty_dir(tmp_path: Path):
+    with pytest.raises(FileNotFoundError):
+        config.resolve_project(str(tmp_path))
+
+
+def test_session_roundtrip(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(config, "SESSION_DIR", tmp_path)
+    monkeypatch.setattr(config, "SESSION_FILE", tmp_path / "session.json")
+    config.write_session(config.Session(project_dir="/tmp/x", source="test"))
+    restored = config.read_session()
+    assert restored.project_dir == "/tmp/x"
+    assert restored.updated_at > 0
+
+
+# ----------------------------------------------------------------- tools
+
+
+def test_tool_registration_is_complete():
+    import asyncio
+
+    from kicad_bridge.server import build_server
+
+    tools = asyncio.run(build_server().list_tools())
+    names = {t.name for t in tools}
+    for expected in (
+        "kicad_status", "kicad_run_action", "pcb_summary", "pcb_place_footprints",
+        "sch_set_properties", "pcb_run_drc", "pcb_fabrication_package",
+        "lib_search_symbols",
+    ):
+        assert expected in names
+    for tool in tools:
+        assert tool.description, f"{tool.name} has no description"
+
+
+def test_tools_return_structured_errors_without_kicad(tmp_path: Path, monkeypatch):
+    """A tool that cannot reach KiCad must explain itself, not raise."""
+    from kicad_bridge.tools.common import wrap
+    from kicad_bridge.ipc import KiCadNotRunning
+
+    @wrap
+    def boom():
+        raise KiCadNotRunning("KiCad is not running")
+
+    result = boom()
+    assert result["ok"] is False
+    assert result["kind"] == "kicad_not_running"
+
+
+def test_cli_flag_flattening():
+    from kicad_bridge.kcli import _flatten
+
+    flags = _flatten(
+        {"layers": ["F.Cu", "B.Cu"], "exclude_dnp": True, "no_x2": False, "precision": 6}
+    )
+    assert flags == ["--layers", "F.Cu,B.Cu", "--exclude-dnp", "--precision", "6"]
+
+
+def test_action_catalogue_is_bundled_and_searchable():
+    from kicad_bridge import actions
+
+    branches = actions.available_branches()
+    assert "10.0" in branches and "9.0" in branches
+
+    catalogue = actions.load_catalogue("10.0")
+    assert catalogue["count"] > 700, "catalogue looks truncated"
+
+    # Names really are what KiCad calls them, verified against KiCad's source.
+    known = catalogue["actions"]
+    for name in (
+        "pcbnew.ZoneFiller.zoneFillAll",
+        "pcbnew.InteractiveRouter.SingleTrack",
+        "common.Control.updatePcbFromSchematic",
+        "eeschema.InspectionTool.runERC",
+        "pcbnew.DRCTool.runDRC",
+    ):
+        assert name in known, name
+        assert known[name].get("label")
+
+    # Plain-language search hits the right action via label/tooltip, not just name.
+    result = actions.list_actions("fill all zones")
+    assert any(a["action"] == "pcbnew.ZoneFiller.zoneFillAll" for a in result["actions"])
+
+    scoped = actions.list_actions("route", app="pcbnew")
+    assert scoped["count"] >= 1
+    assert all(a["app"] == "pcbnew" for a in scoped["actions"])
+
+
+def test_action_suggestions_for_a_wrong_name():
+    from kicad_bridge import actions
+
+    hints = actions.suggest("pcbnew.Control.zoneFillAll")
+    assert any("zoneFill" in h["action"] for h in hints)
+
+
+def test_catalogues_differ_between_kicad_versions():
+    """Version-specific catalogues exist because the names genuinely move."""
+    from kicad_bridge import actions
+
+    ten = set(actions.load_catalogue("10.0")["actions"])
+    nine = set(actions.load_catalogue("9.0")["actions"])
+    assert ten - nine and nine - ten
+
+
+def test_add_symbol_uses_root_sheet_uuid_and_hides_custom_fields(project: Path, monkeypatch):
+    """A placed symbol must carry the root sheet's uuid in its instance path, and
+    custom fields must not be drawn on the sheet."""
+    import asyncio
+    import json as _json
+
+    from kicad_bridge.server import build_server
+
+    monkeypatch.setenv("KICAD_BRIDGE_PROJECT", str(project))
+    server = build_server()
+    result = asyncio.run(
+        server.call_tool(
+            "sch_add_symbol",
+            {
+                "lib_id": "Device:R",
+                "reference": "R99",
+                "value": "1k",
+                "x_mm": 130.0,
+                "y_mm": 90.0,
+                "properties": {"MPN": "RC0402FR-071KL"},
+            },
+        )
+    )
+    payload = _json.loads(result[0][0].text) if isinstance(result, tuple) else None
+    document = Schematic.load(project / "demo.kicad_sch")
+    symbol = document.find_symbol("R99")
+    assert symbol is not None, payload
+
+    root_uuid = str(sexpr.get_value(document.root, "uuid"))
+    instances = sexpr.find_first(symbol, "instances")
+    path = sexpr.find_first(sexpr.find_first(instances, "project"), "path")
+    assert str(path[1]) == f"/{root_uuid}"
+
+    for prop in sexpr.find_all(symbol, "property"):
+        if str(prop[1]) == "MPN":
+            effects = sexpr.find_first(prop, "effects")
+            assert sexpr.find_first(effects, "hide") is not None
+            break
+    else:
+        raise AssertionError("MPN field was not written")
