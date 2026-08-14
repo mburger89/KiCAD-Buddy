@@ -73,34 +73,49 @@ def main() -> int:
 
     # The action is offered in the PCB editor, the schematic editor and the project
     # manager, so fall back through every document type rather than assuming a board.
+    #
+    # Only PCB documents carry a usable project.path. On KiCad 10.0.5 a schematic
+    # document reports project.path as "" and project.name as "", and
+    # GetOpenDocuments(DOCTYPE_PROJECT) has no handler at all. An empty path must
+    # never be treated as a directory: Path("") is Path("."), which *is* a
+    # directory, and would silently register the plugin's working directory as
+    # the project.
+    def document_board_path(document: object) -> Path | None:
+        project_path = str(getattr(document, "project", None) and document.project.path or "")
+        if not project_path:
+            return None
+        directory = Path(project_path)
+        name = str(getattr(document, "board_filename", "") or "")
+        if not name:
+            name = f"{document.project.name}.kicad_pcb"
+        return directory / name if directory.is_dir() else directory
+
     board_path: Path | None = None
     try:
-        document = kicad.get_board().document
-        project_path = Path(str(document.project.path))
-        filename = getattr(document, "board_filename", "") or f"{document.project.name}.kicad_pcb"
-        board_path = project_path / filename if project_path.is_dir() else project_path
+        board_path = document_board_path(kicad.get_board().document)
     except Exception:
-        for doc_type, suffix in (
-            (DocumentType.DOCTYPE_PCB, ".kicad_pcb"),
-            (DocumentType.DOCTYPE_SCHEMATIC, ".kicad_pcb"),
-            (DocumentType.DOCTYPE_PROJECT, ".kicad_pcb"),
-        ):
+        board_path = None
+
+    if board_path is None:
+        for doc_type in (DocumentType.DOCTYPE_PCB, DocumentType.DOCTYPE_SCHEMATIC):
             try:
                 documents = kicad.get_open_documents(doc_type)
             except Exception:
                 continue
-            if not documents:
-                continue
-            document = documents[0]
-            project_path = Path(str(document.project.path))
-            name = str(getattr(document, "board_filename", "") or "")
-            if not name:
-                name = f"{document.project.name}{suffix}"
-            board_path = project_path / name if project_path.is_dir() else project_path
-            break
+            for document in documents:
+                board_path = document_board_path(document)
+                if board_path is not None:
+                    break
+            if board_path is not None:
+                break
 
     if board_path is None:
-        log("Nothing is open, so there is nothing to register. Open a project first.")
+        log(
+            "Could not work out which project is open. KiCad only reports a project "
+            "path for the PCB editor, so open the board in Pcbnew and click the button "
+            "again, or point the server at the project directly with "
+            "kicad_set_active_project."
+        )
         return 1
 
     payload = session_from_board_path(board_path, version_text, socket)

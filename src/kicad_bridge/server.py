@@ -28,9 +28,15 @@ Start with kicad_status. Before a fab order, pcb_run_drc with schematic parity.
 
 
 def build_server(name: str = "kicad-agent-bridge") -> Any:
-    from mcp.server.fastmcp import FastMCP
+    # mcp 2.0 renamed FastMCP to MCPServer and moved it to mcp.server.mcpserver.
+    # The surface we use - .tool(), .list_tools(), .run() - is identical, so both
+    # spellings work behind this import.
+    try:
+        from mcp.server.mcpserver import MCPServer as _Server
+    except ImportError:  # mcp < 2.0
+        from mcp.server.fastmcp import FastMCP as _Server
 
-    mcp = FastMCP(name, instructions=INSTRUCTIONS)
+    mcp = _Server(name, instructions=INSTRUCTIONS)
 
     from .tools import export, library, pcb, schematic, session
 

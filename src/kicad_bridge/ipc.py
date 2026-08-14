@@ -168,19 +168,22 @@ def describe_footprint(footprint: Any, include_pads: bool = False) -> dict[str, 
 
     definition = getattr(footprint, "definition", None)
     lib_id = ""
-    try:
-        ident = definition.id if definition is not None else None
-        if ident is not None:
-            lib_id = f"{ident.library_nickname}:{ident.entry_name}"
-    except Exception:
-        pass
+    ident = getattr(definition, "id", None)
+    if ident is not None:
+        # kipy 0.7.1 spells these .library / .name; older drafts used
+        # .library_nickname / .entry_name. str() already renders "lib:entry".
+        library = getattr(ident, "library", None) or getattr(
+            ident, "library_nickname", None
+        )
+        entry = getattr(ident, "name", None) or getattr(ident, "entry_name", None)
+        lib_id = f"{library}:{entry}" if library and entry else str(ident)
 
     data: dict[str, Any] = {
         "id": item_id(footprint),
-        "reference": _field_text(footprint, "reference_field"),
-        "value": _field_text(footprint, "value_field"),
-        "datasheet": _field_text(footprint, "datasheet_field"),
-        "description": _field_text(footprint, "description_field"),
+        "reference": field_text(footprint, "reference_field"),
+        "value": field_text(footprint, "value_field"),
+        "datasheet": field_text(footprint, "datasheet_field"),
+        "description": field_text(footprint, "description_field"),
         "lib_id": lib_id,
         "layer": layer_name(footprint.layer),
         "position": point_dict(footprint.position),
@@ -211,11 +214,20 @@ def describe_footprint(footprint: Any, include_pads: bool = False) -> dict[str, 
     return data
 
 
-def _field_text(footprint: Any, attribute: str) -> str:
+def field_text(footprint: Any, attribute: str) -> str:
+    """The string in a footprint field.
+
+    In kipy 0.7.1 ``Field.text`` is a ``BoardText``, not a str - the string sits
+    on ``.value``. Taking ``str()`` of the field yields the object repr, which
+    is how "BoardText(value=C1, position=...)" used to end up in tool output.
+    """
     try:
-        return str(getattr(footprint, attribute).text)
+        text = getattr(footprint, attribute).text
     except Exception:
         return ""
+    if isinstance(text, str):
+        return text
+    return str(getattr(text, "value", "") or "")
 
 
 def describe_pad(pad: Any) -> dict[str, Any]:
@@ -335,7 +347,7 @@ def find_footprints(brd: Any, references: Iterable[str]) -> dict[str, Any]:
     wanted = {str(r).upper() for r in references}
     found: dict[str, Any] = {}
     for footprint in brd.get_footprints():
-        ref = _field_text(footprint, "reference_field")
+        ref = field_text(footprint, "reference_field")
         if ref.upper() in wanted:
             found[ref] = footprint
     return found

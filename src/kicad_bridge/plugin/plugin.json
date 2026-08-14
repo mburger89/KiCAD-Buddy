@@ -1,10 +1,11 @@
 {
   "$schema": "https://go.kicad.org/api/schemas/v1",
-  "identifier": "org.kicad-agent-bridge",
+  "identifier": "org.kicadagentbridge.plugin",
   "name": "Agent Bridge",
   "description": "Registers the open KiCad project with the Agent Bridge MCP server so an AI assistant can work on it.",
   "runtime": {
-    "type": "python"
+    "type": "python",
+    "min_version": "3.9"
   },
   "actions": [
     {

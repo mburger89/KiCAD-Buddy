@@ -328,19 +328,39 @@ def guard_open_document(schematic_path: Path) -> str | None:
     Editing a file KiCad already has in memory is a good way to lose work: KiCad
     writes its own copy on save and silently discards what we wrote.
     """
+    warning = (
+        f"{schematic_path.name} appears to be open in KiCad's schematic editor. "
+        "Save and close it (or accept that KiCad may overwrite this edit), then "
+        "call kicad_refresh_editor to reload."
+    )
+
+    # KiCad drops a "~<name>.lck" beside any document it has open. This is the
+    # dependable signal: it is on disk, needs no IPC connection, and does not
+    # depend on protobuf field names.
+    try:
+        if (schematic_path.parent / f"~{schematic_path.name}.lck").exists():
+            return warning
+    except Exception:
+        pass
+
+    # Fall back to asking KiCad directly. Note that on KiCad 10.0.5 an open
+    # schematic reports project.path as "" and carries only a bare filename in
+    # board_filename, so compare on the name rather than the full path.
     try:
         from . import ipc
         from kipy.proto.common.types.base_types_pb2 import DocumentType
 
         kicad = ipc.kicad(timeout_ms=1500)
         for document in kicad.get_open_documents(DocumentType.DOCTYPE_SCHEMATIC):
+            name = Path(str(getattr(document, "board_filename", ""))).name
+            if name and name == schematic_path.name:
+                return warning
             project_path = Path(str(document.project.path))
-            if project_path == schematic_path.parent or project_path == schematic_path:
-                return (
-                    f"{schematic_path.name} appears to be open in KiCad's schematic editor. "
-                    "Save and close it (or accept that KiCad may overwrite this edit), then "
-                    "call kicad_refresh_editor to reload."
-                )
+            if str(project_path) not in ("", ".") and project_path in (
+                schematic_path,
+                schematic_path.parent,
+            ):
+                return warning
     except Exception:
         return None
     return None

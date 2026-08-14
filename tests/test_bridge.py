@@ -219,7 +219,10 @@ def test_library_table_parsing_and_variable_expansion(tmp_path: Path, monkeypatc
         '  (lib (name "MyLib")(type "KiCad")(uri "${KIPRJMOD}/lib/MyLib.kicad_sym")'
         '(options "")(descr "test"))\n)'
     )
-    monkeypatch.setattr(config, "kicad_config_dirs", lambda: [])
+    # libs does `from .config import kicad_config_dirs`, so the name must be
+    # patched on libs - patching config leaves the machine's real global
+    # library table in play and the assertions below pick up its ~85 entries.
+    monkeypatch.setattr(libs, "kicad_config_dirs", lambda: [])
     libs.kicad_path_vars.cache_clear()
 
     entries = libs.library_tables("sym", tmp_path)
@@ -250,7 +253,10 @@ def test_extract_symbol_definition_returns_a_copy(tmp_path: Path, monkeypatch):
         '(sym_lib_table (lib (name "MyLib")(type "KiCad")'
         f'(uri "{library}")(options "")(descr "")))'
     )
-    monkeypatch.setattr(config, "kicad_config_dirs", lambda: [])
+    # libs does `from .config import kicad_config_dirs`, so the name must be
+    # patched on libs - patching config leaves the machine's real global
+    # library table in play and the assertions below pick up its ~85 entries.
+    monkeypatch.setattr(libs, "kicad_config_dirs", lambda: [])
     libs.kicad_path_vars.cache_clear()
 
     definition = libs.extract_symbol_definition("MyLib:MyPart", tmp_path)
@@ -417,3 +423,68 @@ def test_add_symbol_uses_root_sheet_uuid_and_hides_custom_fields(project: Path, 
             break
     else:
         raise AssertionError("MPN field was not written")
+
+
+# ------------------------------------------------------------ plugin manifest
+
+
+def test_plugin_manifest_meets_kicads_runtime_rules():
+    """The bundled plugin.json must satisfy KiCad's own validation.
+
+    KiCad's published JSON schema is laxer than the code that reads it: the
+    schema accepts any dotted string, but API_PLUGIN::IsValidIdentifier demands
+    reverse-DNS with at least three segments. A two-segment identifier passes
+    the schema, ships happily, and is then rejected at load time with no
+    toolbar button and only a line in the Plugins preferences panel.
+    """
+    import json
+    import re
+    from pathlib import Path as _Path
+
+    manifest_path = (
+        _Path(__file__).resolve().parent.parent
+        / "src"
+        / "kicad_bridge"
+        / "plugin"
+        / "plugin.json"
+    )
+    manifest = json.loads(manifest_path.read_text())
+
+    identifier = manifest["identifier"]
+
+    # Two different rules, both from common/api/api_plugin.cpp - the released
+    # 10.0.5 tag and the 10.0 branch do not agree, so the identifier has to
+    # satisfy both or it breaks on one of them.
+    #
+    # Released 10.0.5: unanchored, and wxRegEx \w is [alnum_], so hyphens are
+    # rejected anywhere in the three matched segments. Existing plugins such as
+    # com.github.adamws.kicad-via-patterns only pass because the match is
+    # unanchored and their hyphens sit in a trailing fourth segment.
+    shipped_re = re.compile(r"[A-Za-z0-9_]{2,}\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+")
+    # 10.0 branch: anchored, allows hyphens between segments, disallows "_".
+    branch_re = re.compile(
+        r"^[a-zA-Z]{2,}(\.([a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]|[a-zA-Z0-9])){2,}$"
+    )
+    assert shipped_re.search(identifier), (
+        f"identifier {identifier!r} is rejected by released KiCad 10.0.5: it needs "
+        "three or more dot-separated segments of letters/digits only - no hyphens"
+    )
+    assert branch_re.match(identifier), (
+        f"identifier {identifier!r} is rejected by the KiCad 10.0 branch: it needs "
+        "at least three reverse-DNS segments and no underscores"
+    )
+
+    action_re = re.compile(r"^[a-zA-Z][-_a-zA-Z0-9.]{0,48}[a-zA-Z0-9]$")
+    scopes = {"pcb", "schematic", "footprint", "symbol", "project_manager", "footprint_wizard"}
+    assert manifest["runtime"]["type"] in {"python", "exec"}
+    assert manifest["actions"], "a plugin with no actions gets no toolbar button"
+
+    for action in manifest["actions"]:
+        for key in ("identifier", "name", "description", "entrypoint"):
+            assert action.get(key), f"action is missing required key {key!r}"
+        assert action_re.match(action["identifier"]), action["identifier"]
+        assert set(action.get("scopes", [])) <= scopes, action.get("scopes")
+        entrypoint = manifest_path.parent / action["entrypoint"]
+        assert entrypoint.exists(), f"entrypoint {entrypoint} does not exist"
+        for icon in action.get("icons-light", []) + action.get("icons-dark", []):
+            assert (manifest_path.parent / icon).exists(), f"missing icon {icon}"

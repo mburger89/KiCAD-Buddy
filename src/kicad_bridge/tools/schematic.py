@@ -54,6 +54,18 @@ def _sheet_files(root_path: Path) -> list[Path]:
     return seen
 
 
+def _is_power_symbol(symbol: dict[str, Any]) -> bool:
+    """Power flags, ground symbols and the like - not real parts.
+
+    KiCad gives these a reference starting with "#" (#PWR001, #FLG001) and keeps
+    them out of the BOM. Testing the lib_id for a "power:" prefix only catches
+    the stock library; projects with their own symbol library file them
+    elsewhere, which is how 90 ground symbols ended up counted as parts with
+    missing footprints.
+    """
+    return symbol["reference"].startswith("#") or symbol["lib_id"].startswith("power:")
+
+
 def register(mcp: Any) -> None:
     @mcp.tool()
     @wrap
@@ -80,8 +92,8 @@ def register(mcp: Any) -> None:
                     if len(node) > 1 and isinstance(node[1], str):
                         label_counts[str(node[1])] += 1
 
-        power_symbols = [s for s in symbols if s["lib_id"].startswith("power:")]
-        real_parts = [s for s in symbols if not s["lib_id"].startswith("power:")]
+        power_symbols = [s for s in symbols if _is_power_symbol(s)]
+        real_parts = [s for s in symbols if not _is_power_symbol(s)]
         missing_footprint = [
             s["reference"] for s in real_parts if not s["footprint"] and not s["dnp"]
         ]

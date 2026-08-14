@@ -64,7 +64,10 @@ def register(mcp: Any) -> None:
 
         try:
             session = config.resolve_project()
-            report["active_project"] = session.to_dict()
+            # Say resolved: true explicitly. The failure branch sets it to false,
+            # so omitting it on success leaves a caller checking that one field
+            # unable to tell "resolved" from "key missing".
+            report["active_project"] = {"resolved": True, **session.to_dict()}
         except FileNotFoundError as exc:
             report["active_project"] = {"resolved": False, "reason": str(exc)}
 
@@ -192,7 +195,22 @@ def register(mcp: Any) -> None:
         command.frame = mapping[frame]
         from google.protobuf import empty_pb2
 
-        ipc.kicad()._client.send(command, empty_pb2.Empty)
+        try:
+            ipc.kicad()._client.send(command, empty_pb2.Empty)
+        except Exception as exc:
+            # KiCad 10.0.5 advertises the RefreshEditor message but ships no
+            # handler for it. Say so plainly rather than reporting a refresh
+            # that never happened - a stale editor will overwrite file edits.
+            if "no handler available" not in str(exc):
+                raise
+            raise ToolError(
+                f"This KiCad build ({ipc.kicad().get_version().full_version}) does not "
+                "implement RefreshEditor over the IPC API, so the editor could not be "
+                "reloaded automatically. The file on disk is still correct. In KiCad use "
+                "File -> Revert to reload it, or call kicad_run_action("
+                "'common.Control.revert') - note that either discards unsaved changes in "
+                "that editor and may raise a confirmation dialog."
+            ) from exc
         return ok(f"Refreshed the {frame} editor.")
 
     @mcp.tool()

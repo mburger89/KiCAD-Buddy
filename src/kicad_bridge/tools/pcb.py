@@ -755,7 +755,7 @@ def _pad_owner_index(brd: Any) -> dict[str, str]:
             definition = footprint.definition
             if definition is None:
                 continue
-            reference = str(footprint.reference_field.text)
+            reference = ipc.field_text(footprint, "reference_field")
             for pad in definition.pads:
                 index[ipc.item_id(pad)] = reference
     except Exception:
