@@ -176,8 +176,8 @@ this drift is why catalogues are per-version).
 
 ## Live verification status
 
-Exercised against KiCad 10.0.5 on macOS with a real 4-layer board (89 footprints,
-175 schematic symbols). **All 8 steps of the original checklist now pass.**
+Exercised against KiCad 10.0.5 on macOS with a real, fully-routed 4-layer board.
+**All 8 steps of the original checklist now pass.**
 
 | # | Check | Result |
 |---|---|---|
@@ -193,11 +193,12 @@ Exercised against KiCad 10.0.5 on macOS with a real 4-layer board (89 footprints
 ### Known problems, not yet fixed
 
 - **Schematic writes reformat the whole file.** The s-expression codec's
-  pretty-printer differs from KiCad's, so setting one property rewrote a 417 KB
-  schematic as a 23,000-line diff. Parse trees were verified byte-for-byte
-  equivalent — nothing is lost — but it destroys reviewability for anyone
-  version-controlling their design. Making the writer preserve original
-  formatting is the highest-value fix left.
+  pretty-printer differs from KiCad's, so setting a single property re-serialises
+  the entire document — on a mid-sized schematic that was a 23,000-line diff for
+  a one-field change. Parse trees were verified equivalent, so nothing is lost,
+  but it destroys reviewability for anyone version-controlling their design.
+  Making the writer preserve original formatting is the highest-value fix left.
+  Until then, prefer a targeted edit for small changes such as a title block.
 - **`kicad-cli` stderr floods tool results.** Every CLI call carries ~45 lines of
   Fontconfig warnings straight into the model's context. Filter stderr in
   `kcli.py`.
@@ -208,8 +209,9 @@ Exercised against KiCad 10.0.5 on macOS with a real 4-layer board (89 footprints
 - `pcb_add_graphics` polygon construction (`PolygonWithHoles` outline API).
 - `pcb_stackup` attribute names — and given how many other kipy attribute guesses
   were wrong, assume these are too until introspected.
-- `sch_add_symbol` instance paths on **hierarchical** designs. The test board is
-  flat (`sheets: []`), so this remains untested.
+- `sch_add_symbol` instance paths on **hierarchical** designs — only flat
+  schematics (`sheets: []`) have been exercised, so the multi-sheet path still
+  writes the root sheet uuid untested.
 
 ### Debugging the plugin — what does and does not work
 
