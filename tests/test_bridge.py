@@ -112,6 +112,24 @@ def test_sexpr_escapes_quotes_and_newlines():
     assert sexpr.parse(sexpr.dumps(root))[1] == 'a "quoted" line\nand another'
 
 
+def test_sexpr_keeps_the_backslash_on_an_unknown_escape():
+    """An unrecognised escape must not silently lose its backslash.
+
+    KiCad escapes backslashes when it writes, so well-formed files never hit
+    this. Hand-edited ones and files from other tools do: a Windows path such as
+    C:\\Users\\me came back as C:Users me, one character short with nothing to
+    show for it. Note "\\r" is still a real escape - a raw native Windows path in
+    a quoted string is ambiguous no matter how lenient the reader is, which is
+    why library tables use forward slashes.
+    """
+    assert sexpr.parse(r'(uri "C:\Users\me")')[1] == r"C:\Users\me"
+    # round-tripping through our own writer is unaffected: it escapes them
+    node = [Sym("uri"), r"C:\Users\me"]
+    assert sexpr.parse(sexpr.dumps(node))[1] == r"C:\Users\me"
+    # and the escapes that are real still work
+    assert sexpr.parse(r'(t "a\nb\tc\\d")')[1] == "a\nb\tc\\d"
+
+
 def test_sexpr_rejects_unbalanced_input():
     with pytest.raises(ValueError):
         sexpr.parse("(a (b)")
@@ -249,9 +267,14 @@ def test_extract_symbol_definition_returns_a_copy(tmp_path: Path, monkeypatch):
     lib_dir.mkdir()
     library = lib_dir / "MyLib.kicad_sym"
     library.write_text(SAMPLE_SYM_LIB)
+    # as_posix, because KiCad writes library-table URIs with forward slashes on
+    # every platform. Interpolating a native Windows path here instead puts raw
+    # backslashes inside a quoted s-expression, where "\r" of "...\runneradmin"
+    # is a legitimate escape - the URI then parses to a different path and the
+    # lookup below returns None.
     (tmp_path / "sym-lib-table").write_text(
         '(sym_lib_table (lib (name "MyLib")(type "KiCad")'
-        f'(uri "{library}")(options "")(descr "")))'
+        f'(uri "{library.as_posix()}")(options "")(descr "")))'
     )
     # libs does `from .config import kicad_config_dirs`, so the name must be
     # patched on libs - patching config leaves the machine's real global

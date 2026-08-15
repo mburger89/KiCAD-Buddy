@@ -65,7 +65,12 @@ def _unescape(raw: str) -> str:
         ch = body[i]
         if ch == "\\" and i + 1 < len(body):
             nxt = body[i + 1]
-            out.append(_ESCAPES.get(nxt, nxt))
+            # An unrecognised escape keeps its backslash. Dropping it silently
+            # loses a character - a hand-written Windows path like C:\Users\...
+            # would come back as C:Users... with no indication anything went
+            # wrong. Correctly written files are unaffected: their backslashes
+            # arrive as \\, which is in the table.
+            out.append(_ESCAPES[nxt] if nxt in _ESCAPES else "\\" + nxt)
             i += 2
         else:
             out.append(ch)
