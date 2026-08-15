@@ -488,3 +488,65 @@ def test_plugin_manifest_meets_kicads_runtime_rules():
         assert entrypoint.exists(), f"entrypoint {entrypoint} does not exist"
         for icon in action.get("icons-light", []) + action.get("icons-dark", []):
             assert (manifest_path.parent / icon).exists(), f"missing icon {icon}"
+
+
+# ------------------------------------------------------- copper size defaults
+
+
+class _FakeNetClass:
+    def __init__(self, name, track_width=0, via_diameter=0, via_drill=0):
+        self.name = name
+        self.track_width = track_width
+        self.via_diameter = via_diameter
+        self.via_drill = via_drill
+
+
+class _FakeBoard:
+    """Just enough board to exercise netclass lookup."""
+
+    def __init__(self, mapping, explode=False):
+        self._mapping = mapping
+        self._explode = explode
+
+    def get_nets(self):
+        return list(self._mapping)
+
+    def get_netclass_for_nets(self, nets):
+        if self._explode:
+            raise RuntimeError("older kipy has no netclass query")
+        return self._mapping
+
+
+def test_new_copper_is_sized_from_the_netclass():
+    """A track or via created without a size must not land on the board at zero.
+
+    kipy defaults Track.width and Via.diameter to 0, and the board accepts it -
+    KiCad renders the geometry and DRC then rejects it, which is a slow way to
+    find out. Sizes fall back to the net's netclass instead.
+    """
+    from kicad_bridge.tools.pcb import _netclass_sizes, _netclass_value
+
+    default = _FakeNetClass("Default", track_width=250000, via_diameter=600000, via_drill=300000)
+    power = _FakeNetClass("Power", track_width=500000, via_diameter=800000, via_drill=400000)
+    board = _FakeBoard({"GND": default, "VBUS": power})
+
+    by_net, fallback = _netclass_sizes(board)
+    assert fallback is default, "the class named Default is the board-wide fallback"
+
+    # a net with its own class wins
+    assert _netclass_value(by_net, fallback, "VBUS", "track_width") == 500000
+    assert _netclass_value(by_net, fallback, "VBUS", "via_diameter") == 800000
+    # an unknown or absent net falls back to Default
+    assert _netclass_value(by_net, fallback, "NOT_A_NET", "track_width") == 250000
+    assert _netclass_value(by_net, fallback, "", "via_drill") == 300000
+    # a missing attribute reports None so the caller can raise rather than write 0
+    assert _netclass_value(by_net, fallback, "GND", "microvia_drill") is None
+
+
+def test_netclass_lookup_degrades_quietly_on_older_kipy():
+    from kicad_bridge.tools.pcb import _netclass_sizes, _netclass_value
+
+    by_net, fallback = _netclass_sizes(_FakeBoard({}, explode=True))
+    assert by_net == {} and fallback is None
+    # and then every lookup is None, so the tools raise instead of writing zeros
+    assert _netclass_value(by_net, fallback, "GND", "track_width") is None

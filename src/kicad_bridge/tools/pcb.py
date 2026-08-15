@@ -388,7 +388,8 @@ def register(mcp: Any) -> None:
         """Add copper track segments.
 
         Each segment: `start_x_mm`, `start_y_mm`, `end_x_mm`, `end_y_mm`, `layer`,
-        and optionally `width_mm` and `net` (net name).
+        and optionally `width_mm` and `net` (net name). Omitting `width_mm` takes
+        the net's netclass width, matching what the interactive router would draw.
 
         This draws exactly what you specify - it is not an autorouter and does no
         DRC. Run `pcb_run_drc` afterwards.
@@ -399,6 +400,7 @@ def register(mcp: Any) -> None:
 
         brd = ipc.board()
         nets = {net.name: net for net in brd.get_nets()}
+        by_net, fallback = _netclass_sizes(brd)
 
         items = []
         for spec in segments:
@@ -406,13 +408,22 @@ def register(mcp: Any) -> None:
             track.start = ipc.vec(float(spec["start_x_mm"]), float(spec["start_y_mm"]))
             track.end = ipc.vec(float(spec["end_x_mm"]), float(spec["end_y_mm"]))
             track.layer = ipc.layer_id(spec.get("layer", "F.Cu"))
-            if spec.get("width_mm"):
-                track.width = ipc.nm(float(spec["width_mm"]))
-            net_name = spec.get("net")
+            net_name = str(spec.get("net") or "")
             if net_name:
                 if net_name not in nets:
                     raise ToolError(f"No net named {net_name!r} on this board.")
                 track.net = nets[net_name]
+            if spec.get("width_mm"):
+                track.width = ipc.nm(float(spec["width_mm"]))
+            else:
+                width = _netclass_value(by_net, fallback, net_name, "track_width")
+                if not width:
+                    raise ToolError(
+                        "No width_mm given and no netclass track width to fall back on. "
+                        "Pass width_mm - a zero-width track passes silently here and "
+                        "then fails DRC."
+                    )
+                track.width = width
             items.append(track)
 
         with commit(brd, f"Agent bridge: add {len(items)} track(s)"):
@@ -425,6 +436,8 @@ def register(mcp: Any) -> None:
         """Add vias.
 
         Each via: `x_mm`, `y_mm`, and optionally `diameter_mm`, `drill_mm`, `net`.
+        Sizes you leave out come from the net's netclass, matching what the
+        interactive router would place.
         """
         if not vias:
             raise ToolError("No vias given.")
@@ -432,20 +445,32 @@ def register(mcp: Any) -> None:
 
         brd = ipc.board()
         nets = {net.name: net for net in brd.get_nets()}
+        by_net, fallback = _netclass_sizes(brd)
 
         items = []
         for spec in vias:
             via = bt.Via()
             via.position = ipc.vec(float(spec["x_mm"]), float(spec["y_mm"]))
-            if spec.get("diameter_mm"):
-                via.diameter = ipc.nm(float(spec["diameter_mm"]))
-            if spec.get("drill_mm"):
-                via.drill_diameter = ipc.nm(float(spec["drill_mm"]))
-            net_name = spec.get("net")
+            net_name = str(spec.get("net") or "")
             if net_name:
                 if net_name not in nets:
                     raise ToolError(f"No net named {net_name!r} on this board.")
                 via.net = nets[net_name]
+            for key, attribute, target in (
+                ("diameter_mm", "via_diameter", "diameter"),
+                ("drill_mm", "via_drill", "drill_diameter"),
+            ):
+                if spec.get(key):
+                    setattr(via, target, ipc.nm(float(spec[key])))
+                    continue
+                value = _netclass_value(by_net, fallback, net_name, attribute)
+                if not value:
+                    raise ToolError(
+                        f"No {key} given and no netclass value to fall back on. "
+                        f"Pass {key} - a zero-sized via passes silently here and "
+                        "then fails DRC."
+                    )
+                setattr(via, target, value)
             items.append(via)
 
         with commit(brd, f"Agent bridge: add {len(items)} via(s)"):
@@ -745,6 +770,36 @@ def _refdes_key(reference: str) -> tuple[str, int, str]:
     prefix = "".join(ch for ch in reference if ch.isalpha())
     digits = "".join(ch for ch in reference if ch.isdigit())
     return (prefix, int(digits) if digits else 0, reference)
+
+
+def _netclass_sizes(brd: Any) -> tuple[dict[str, Any], Any]:
+    """``(net name -> NetClass, fallback NetClass)`` for sizing new copper.
+
+    kipy leaves a fresh ``Track``'s width and a fresh ``Via``'s diameter and
+    drill at zero, and the board accepts them - KiCad draws the geometry and
+    then DRC rejects it. So any size the caller does not give is taken from the
+    net's netclass, which is the same default the interactive router uses.
+    """
+    try:
+        by_net = brd.get_netclass_for_nets(list(brd.get_nets())) or {}
+    except Exception:
+        return {}, None
+    fallback = next(
+        (nc for nc in by_net.values() if getattr(nc, "name", "") == "Default"), None
+    )
+    if fallback is None and by_net:
+        fallback = next(iter(by_net.values()))
+    return by_net, fallback
+
+
+def _netclass_value(
+    by_net: dict[str, Any], fallback: Any, net_name: str, attribute: str
+) -> int | None:
+    for source in (by_net.get(net_name) if net_name else None, fallback):
+        value = getattr(source, attribute, 0) if source is not None else 0
+        if value:
+            return int(value)
+    return None
 
 
 def _pad_owner_index(brd: Any) -> dict[str, str]:
