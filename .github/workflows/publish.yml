@@ -1,0 +1,114 @@
+name: publish
+
+# Publishes to PyPI via Trusted Publishing (OIDC) - no API token is stored in
+# this repository. See RELEASING.md for the one-time PyPI setup this needs.
+#
+#   release published  -> PyPI
+#   run manually       -> TestPyPI, so a release can be rehearsed first
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+
+      - name: Version must match the release tag
+        # Publishing 0.1.0 from a tag reading v0.2.0 produces a release nobody
+        # can correlate with the source, and PyPI will not let you replace it.
+        if: github.event_name == 'release'
+        run: |
+          version=$(python -c "import tomllib,pathlib;print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::pyproject version $version does not match tag $tag"
+            exit 1
+          fi
+          echo "version $version matches tag $tag"
+
+      - name: Metadata must be valid for PyPI
+        run: python -m twine check dist/*
+
+      - name: The wheel must carry its data payload
+        # The action catalogues and the entire in-KiCad plugin ship as package
+        # data. An import-only smoke test would pass with all of it missing, so
+        # check the built artifact from outside the source tree.
+        run: |
+          python -m pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          python - <<'PY'
+          import asyncio, pathlib
+          import kicad_bridge
+          from kicad_bridge.server import build_server
+
+          root = pathlib.Path(kicad_bridge.__file__).parent
+          for required in (
+              "data/actions-10.0.json",
+              "data/actions-9.0.json",
+              "plugin/plugin.json",
+              "plugin/ipc_entry.py",
+              "plugin/action_plugin.py",
+              "plugin/resources/icon-24.png",
+          ):
+              assert (root / required).is_file(), f"missing from the wheel: {required}"
+
+          tools = asyncio.run(build_server().list_tools())
+          assert len(tools) == 62, f"expected 62 tools, got {len(tools)}"
+          print(f"wheel OK - {len(tools)} tools, catalogues and plugin present")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  testpypi:
+    # Manual runs go here, so a release can be rehearsed end to end without
+    # burning a version number on PyPI proper.
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/kicad-agent-bridge
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          # a rehearsal should not fail just because that version is already there
+          skip-existing: true
+
+  pypi:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/kicad-agent-bridge
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

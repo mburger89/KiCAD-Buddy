@@ -245,6 +245,12 @@ definitions in KiCad's source (`common/tool/actions.cpp`,
 gerbview / pl_editor / 3d-viewer equivalents). Rebuild them for a new KiCad
 release by re-running that extraction against the matching release branch.
 
+### Releasing
+
+Publishing to PyPI runs on Trusted Publishing from `.github/workflows/publish.yml`.
+See [RELEASING.md](RELEASING.md) for the one-time PyPI setup and how to cut a
+release.
+
 ## Licence
 
 MIT.
