@@ -1,0 +1,79 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    # The suite deliberately needs no KiCad: it covers the S-expression codec,
+    # schematic editing, library-table resolution, project discovery and the
+    # plugin manifest. Anything touching the live IPC API is exercised by hand
+    # against a running KiCad, not here.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Test
+        run: python -m pytest tests/ -q
+
+  package:
+    # A non-editable install is what a user actually gets, and it is where
+    # package-data mistakes surface: the action catalogues and the whole
+    # in-KiCad plugin ship as data files, so an import-only check would miss
+    # them going astray.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and install the wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+          python -m pip install dist/*.whl
+
+      - name: The shipped payload must be complete
+        working-directory: ${{ runner.temp }}   # away from the source tree
+        run: |
+          python - <<'PY'
+          import asyncio, pathlib
+          import kicad_bridge
+          from kicad_bridge.server import build_server
+
+          root = pathlib.Path(kicad_bridge.__file__).parent
+          for required in (
+              "data/actions-10.0.json",
+              "data/actions-9.0.json",
+              "plugin/plugin.json",
+              "plugin/ipc_entry.py",
+              "plugin/action_plugin.py",
+              "plugin/resources/icon-24.png",
+          ):
+              assert (root / required).is_file(), f"missing from the wheel: {required}"
+
+          tools = asyncio.run(build_server().list_tools())
+          assert len(tools) == 62, f"expected 62 tools, got {len(tools)}"
+          print(f"wheel OK - {len(tools)} tools, catalogues and plugin present")
+          PY
+
+      - name: Console script is on PATH
+        run: kicad-bridge --help

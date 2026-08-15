@@ -50,18 +50,47 @@ rather than overwriting your change.
 
 ## Install
 
-```bash
-pip install -e /path/to/kicad-agent-bridge
+Needs **Python 3.10+** and **KiCad 9 or 10**.
 
+`pipx` is the least painful route, because it handles the virtualenv for you and
+still puts `kicad-bridge` on your `PATH` where your MCP client can find it:
+
+```bash
+pipx install git+https://github.com/YOUR-USER/kicad-agent-bridge
+```
+
+<details>
+<summary>Or with a plain virtualenv</summary>
+
+```bash
+python3 -m venv ~/.venvs/kicad-bridge
+~/.venvs/kicad-bridge/bin/pip install git+https://github.com/YOUR-USER/kicad-agent-bridge
+# then point your MCP client at ~/.venvs/kicad-bridge/bin/kicad-bridge
+```
+
+A bare `pip install` into your system Python will usually fail with
+`error: externally-managed-environment` — that is [PEP 668][pep668] and it is
+Homebrew's and Debian's default. Use pipx or a venv rather than
+`--break-system-packages`.
+
+[pep668]: https://peps.python.org/pep-0668/
+</details>
+
+Then:
+
+```bash
 # install the companion plugin into KiCad's plugin folder
 kicad-bridge --install-plugin
 
-# sanity check
+# sanity check: finds kicad-cli, connects to KiCad, loads the action catalogue
 kicad-bridge --check
 ```
 
-Then in KiCad: **Preferences → Plugins → Enable KiCad API server** (this is off by
-default and nothing live works without it). Restart KiCad.
+Finally, in KiCad: **Preferences → Plugins → Enable KiCad API server** (off by
+default — nothing live works without it), then restart KiCad.
+
+`--check` should report `"ipc_connected": true`. If it doesn't, KiCad either
+isn't running or the API server is still off.
 
 ### Wire it to your MCP client
 
@@ -84,12 +113,21 @@ in the usual install locations on macOS, Windows and Linux first.
 ### The toolbar button
 
 The companion plugin adds an **Agent Bridge** button to the PCB editor toolbar.
-Click it with a project open and it records which project you're working on, so
-you never have to paste a path. It's installed in two forms — a modern IPC API
-plugin (`plugin.json`, validated against KiCad's official manifest schema) and a
-classic SWIG action plugin — so it works across KiCad 6–10. Whichever one your
-KiCad accepts, you get a working button; they write the same handshake file. The
-button appears in the PCB editor, the schematic editor and the project manager.
+Click it with a board open and it records which project you're working on, so you
+never have to paste a path. It's installed in two forms — a modern IPC API plugin
+(`plugin.json`, validated against KiCad's official manifest schema) and a classic
+SWIG action plugin — and whichever one your KiCad accepts writes the same
+handshake file.
+
+Verified end to end on **KiCad 10.0.5 / macOS**: the button appears in the PCB
+editor's top toolbar and clicking it registers the open project. KiCad builds the
+plugin its own virtualenv from `requirements.txt` and runs it under its bundled
+Python, so nothing extra is needed from you. The SWIG fallback and the earlier
+KiCad versions it exists for have not been re-tested recently.
+
+If the button doesn't appear, look at **Preferences → Plugins** — a rejected
+manifest is reported there and nowhere else. Note that panel *appends* to a log,
+so restart KiCad before trusting what it says.
 
 You can skip the plugin entirely: `kicad_set_active_project("/path/to/project")`
 or the `KICAD_BRIDGE_PROJECT` environment variable do the same job.
@@ -172,8 +210,9 @@ There is no undo for file edits the way there is for IPC edits.
 ## Development
 
 ```bash
-pip install -e ".[dev]"
-python -m pytest tests/ -q     # 24 tests, no KiCad needed
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m pytest tests/ -q     # 27 tests, no KiCad needed
 ```
 
 The test suite covers the S-expression codec, schematic editing, library-table
