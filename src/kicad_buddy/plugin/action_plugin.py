@@ -1,4 +1,4 @@
-"""The toolbar button: registers the open board with the Agent Bridge MCP server."""
+"""The toolbar button: registers the open board with the KiCad Buddy MCP server."""
 
 from __future__ import annotations
 
@@ -9,16 +9,16 @@ from pathlib import Path
 
 import pcbnew
 
-SESSION_DIR = Path(os.environ.get("KICAD_BRIDGE_HOME", Path.home() / ".kicad-agent-bridge"))
+SESSION_DIR = Path(os.environ.get("KICAD_BUDDY_HOME", Path.home() / ".kicad-buddy"))
 SESSION_FILE = SESSION_DIR / "session.json"
 
 
 class AgentBridgeAction(pcbnew.ActionPlugin):
     def defaults(self) -> None:
-        self.name = "Agent Bridge: register project"
+        self.name = "KiCad Buddy: register project"
         self.category = "Automation"
         self.description = (
-            "Tell the Agent Bridge MCP server which KiCad project is open, so an "
+            "Tell the KiCad Buddy MCP server which KiCad project is open, so an "
             "AI assistant works on this board."
         )
         self.show_toolbar_button = True
@@ -31,7 +31,7 @@ class AgentBridgeAction(pcbnew.ActionPlugin):
         try:
             import wx
 
-            wx.MessageBox(message, "Agent Bridge", wx.OK | wx.ICON_INFORMATION)
+            wx.MessageBox(message, "KiCad Buddy", wx.OK | wx.ICON_INFORMATION)
         except Exception:
             print(message)
 
@@ -64,7 +64,7 @@ class AgentBridgeAction(pcbnew.ActionPlugin):
         SESSION_DIR.mkdir(parents=True, exist_ok=True)
         SESSION_FILE.write_text(json.dumps(payload, indent=2))
         return (
-            f"Registered with the Agent Bridge:\n\n{directory}\n\n"
+            f"Registered with the KiCad Buddy:\n\n{directory}\n\n"
             "Your assistant can now read and edit this project. For live board "
             "editing, make sure Preferences → Plugins → 'Enable KiCad API "
             "server' is ticked."

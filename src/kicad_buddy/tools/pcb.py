@@ -352,7 +352,7 @@ def register(mcp: Any) -> None:
         missing = sorted({r.upper() for r in references} - {r.upper() for r in found})
 
         changed = []
-        with commit(brd, f"Agent bridge: place {len(found)} footprint(s)"):
+        with commit(brd, f"KiCad Buddy: place {len(found)} footprint(s)"):
             updates = []
             for placement in placements:
                 reference = str(placement.get("reference", ""))
@@ -426,7 +426,7 @@ def register(mcp: Any) -> None:
                 track.width = width
             items.append(track)
 
-        with commit(brd, f"Agent bridge: add {len(items)} track(s)"):
+        with commit(brd, f"KiCad Buddy: add {len(items)} track(s)"):
             created = brd.create_items(items)
         return ok(f"Added {len(created)} track segment(s).")
 
@@ -473,7 +473,7 @@ def register(mcp: Any) -> None:
                 setattr(via, target, value)
             items.append(via)
 
-        with commit(brd, f"Agent bridge: add {len(items)} via(s)"):
+        with commit(brd, f"KiCad Buddy: add {len(items)} via(s)"):
             created = brd.create_items(items)
         return ok(f"Added {len(created)} via(s).")
 
@@ -505,7 +505,7 @@ def register(mcp: Any) -> None:
         except Exception:
             pass
 
-        with commit(brd, "Agent bridge: add text"):
+        with commit(brd, "KiCad Buddy: add text"):
             brd.create_items([item])
         return ok(f"Placed text {text!r} on {layer}.")
 
@@ -574,7 +574,7 @@ def register(mcp: Any) -> None:
                 pass
             items.append(shape)
 
-        with commit(brd, f"Agent bridge: add {len(items)} graphic(s)"):
+        with commit(brd, f"KiCad Buddy: add {len(items)} graphic(s)"):
             created = brd.create_items(items)
         return ok(f"Added {len(created)} graphic item(s).")
 
@@ -649,7 +649,7 @@ def register(mcp: Any) -> None:
             kiid = KIID()
             kiid.value = value
             kiids.append(kiid)
-        with commit(brd, f"Agent bridge: delete {len(kiids)} item(s)"):
+        with commit(brd, f"KiCad Buddy: delete {len(kiids)} item(s)"):
             brd.remove_items_by_id(kiids)
         return ok(f"Deleted {len(kiids)} item(s).")
 
@@ -713,7 +713,7 @@ def register(mcp: Any) -> None:
                 "center_y, row or column."
             )
 
-        with commit(brd, f"Agent bridge: align {len(ordered)} footprint(s) ({mode})"):
+        with commit(brd, f"KiCad Buddy: align {len(ordered)} footprint(s) ({mode})"):
             for footprint, (x_mm, y_mm) in zip(ordered, targets):
                 footprint.position = ipc.vec(x_mm, y_mm)
             brd.update_items(ordered)

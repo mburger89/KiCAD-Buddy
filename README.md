@@ -1,4 +1,4 @@
-# KiCad Agent Bridge
+# KiCad Buddy
 
 An MCP server plus a companion in-KiCad plugin that put as much of KiCad as
 possible in reach of an AI assistant: PCB layout, schematics, every export
@@ -53,19 +53,19 @@ rather than overwriting your change.
 Needs **Python 3.10+** and **KiCad 9 or 10**.
 
 `pipx` is the least painful route, because it handles the virtualenv for you and
-still puts `kicad-bridge` on your `PATH` where your MCP client can find it:
+still puts `kicad-buddy` on your `PATH` where your MCP client can find it:
 
 ```bash
-pipx install git+https://github.com/YOUR-USER/kicad-agent-bridge
+pipx install git+https://github.com/mburger89/KiCAD-Buddy
 ```
 
 <details>
 <summary>Or with a plain virtualenv</summary>
 
 ```bash
-python3 -m venv ~/.venvs/kicad-bridge
-~/.venvs/kicad-bridge/bin/pip install git+https://github.com/YOUR-USER/kicad-agent-bridge
-# then point your MCP client at ~/.venvs/kicad-bridge/bin/kicad-bridge
+python3 -m venv ~/.venvs/kicad-buddy
+~/.venvs/kicad-buddy/bin/pip install git+https://github.com/mburger89/KiCAD-Buddy
+# then point your MCP client at ~/.venvs/kicad-buddy/bin/kicad-buddy
 ```
 
 A bare `pip install` into your system Python will usually fail with
@@ -80,10 +80,10 @@ Then:
 
 ```bash
 # install the companion plugin into KiCad's plugin folder
-kicad-bridge --install-plugin
+kicad-buddy --install-plugin
 
 # sanity check: finds kicad-cli, connects to KiCad, loads the action catalogue
-kicad-bridge --check
+kicad-buddy --check
 ```
 
 Finally, in KiCad: **Preferences → Plugins → Enable KiCad API server** (off by
@@ -98,7 +98,7 @@ isn't running or the API server is still off.
 {
   "mcpServers": {
     "kicad": {
-      "command": "kicad-bridge",
+      "command": "kicad-buddy",
       "env": {
         "KICAD_CLI": "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
       }
@@ -112,7 +112,7 @@ in the usual install locations on macOS, Windows and Linux first.
 
 ### The toolbar button
 
-The companion plugin adds an **Agent Bridge** button to the PCB editor toolbar.
+The companion plugin adds a **KiCad Buddy** button to the PCB editor toolbar.
 Click it with a board open and it records which project you're working on, so you
 never have to paste a path. It's installed in two forms — a modern IPC API plugin
 (`plugin.json`, validated against KiCad's official manifest schema) and a classic
@@ -130,7 +130,7 @@ manifest is reported there and nowhere else. Note that panel *appends* to a log,
 so restart KiCad before trusting what it says.
 
 You can skip the plugin entirely: `kicad_set_active_project("/path/to/project")`
-or the `KICAD_BRIDGE_PROJECT` environment variable do the same job.
+or the `KICAD_BUDDY_PROJECT` environment variable do the same job.
 
 ---
 
@@ -224,7 +224,7 @@ Anything touching the live IPC API needs a running KiCad and is exercised by
 ### Layout
 
 ```
-src/kicad_bridge/
+src/kicad_buddy/
   config.py     kicad-cli discovery, config dirs, session handshake
   ipc.py        live IPC connection, units, item serialisation
   kcli.py       kicad-cli wrapper
@@ -239,7 +239,7 @@ src/kicad_bridge/
 
 ### Regenerating the action catalogue
 
-The catalogues in `src/kicad_bridge/data/` are extracted from the `TOOL_ACTION`
+The catalogues in `src/kicad_buddy/data/` are extracted from the `TOOL_ACTION`
 definitions in KiCad's source (`common/tool/actions.cpp`,
 `pcbnew/tools/pcb_actions.cpp`, `eeschema/tools/sch_actions.cpp` and the
 gerbview / pl_editor / 3d-viewer equivalents). Rebuild them for a new KiCad

@@ -3,7 +3,7 @@
 
 Launched by KiCad as a separate process with KICAD_API_SOCKET and KICAD_API_TOKEN
 set. Its job is small but important: work out which project is open and write that
-into the session file the Agent Bridge MCP server reads, so the assistant operates
+into the session file the KiCad Buddy MCP server reads, so the assistant operates
 on the right board without the user having to type a path.
 """
 
@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-SESSION_DIR = Path(os.environ.get("KICAD_BRIDGE_HOME", Path.home() / ".kicad-agent-bridge"))
+SESSION_DIR = Path(os.environ.get("KICAD_BUDDY_HOME", Path.home() / ".kicad-buddy"))
 SESSION_FILE = SESSION_DIR / "session.json"
 LOG_FILE = SESSION_DIR / "bridge.log"
 

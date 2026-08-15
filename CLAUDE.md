@@ -1,4 +1,4 @@
-# KiCad Agent Bridge — working notes
+# KiCad Buddy — working notes
 
 An MCP server (62 tools) plus a companion in-KiCad plugin that exposes KiCad 9/10
 to an AI assistant. Built from scratch in a prior session; this file is the
@@ -13,9 +13,9 @@ Homebrew Python is externally managed (PEP 668), so this repo uses a venv at
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
 .venv/bin/python -m pytest tests/ -q   # 24 tests, no KiCad needed
-.venv/bin/kicad-bridge --check         # environment diagnostic
-.venv/bin/kicad-bridge --install-plugin
-.venv/bin/kicad-bridge                 # run the MCP server on stdio
+.venv/bin/kicad-buddy --check         # environment diagnostic
+.venv/bin/kicad-buddy --install-plugin
+.venv/bin/kicad-buddy                 # run the MCP server on stdio
 ```
 
 ## Architecture: three surfaces, one escape hatch
@@ -106,10 +106,10 @@ differs between releases.** `API_PLUGIN::IsValidIdentifier` in
 | released `10.0.5` | `[\w\d]{2,}\.[\w\d]+\.[\w\d]+` | unanchored; wxRegEx `\w` is `[alnum_]`, so **no hyphens** in the three matched segments |
 | `10.0` branch | `^[a-zA-Z]{2,}(\.([a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]\|[a-zA-Z0-9])){2,}$` | anchored; hyphens allowed, **underscores rejected** |
 
-The published JSON schema accepts far more than either. `org.kicad-agent-bridge`
-failed both (only two segments); `org.kicad-agent-bridge.plugin` passed the
+The published JSON schema accepts far more than either. `org.kicad-buddy`
+failed both (only two segments); `org.kicad-buddy.plugin` passed the
 branch and still failed the shipped binary. The identifier is now
-**`org.kicadagentbridge.plugin`** — letters and dots only, which is the sole
+**`org.kicadbuddy.plugin`** — letters and dots only, which is the sole
 shape that satisfies both. `tests/test_bridge.py` encodes both regexes so this
 cannot regress. Plugins like `com.github.adamws.kicad-via-patterns` get away with
 hyphens only because 10.0.5's match is unanchored and the hyphens sit in a fourth
@@ -140,7 +140,7 @@ files. Branches `10.0` and `9.0` exist there. On a local machine either should w
 
 ## Regenerating the action catalogue
 
-`src/kicad_bridge/data/actions-{10.0,9.0}.json` are extracted from `TOOL_ACTION`
+`src/kicad_buddy/data/actions-{10.0,9.0}.json` are extracted from `TOOL_ACTION`
 definitions in KiCad source. For a new release, re-run the extraction against the
 matching branch over these files:
 

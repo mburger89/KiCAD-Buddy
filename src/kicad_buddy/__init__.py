@@ -1,4 +1,4 @@
-"""KiCad Agent Bridge - drive KiCad from an MCP client.
+"""KiCad Buddy - drive KiCad from an MCP client.
 
 Three layers, used in this order of preference:
 

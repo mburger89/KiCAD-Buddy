@@ -1,8 +1,8 @@
 {
   "$schema": "https://go.kicad.org/api/schemas/v1",
-  "identifier": "org.kicadagentbridge.plugin",
-  "name": "Agent Bridge",
-  "description": "Registers the open KiCad project with the Agent Bridge MCP server so an AI assistant can work on it.",
+  "identifier": "org.kicadbuddy.plugin",
+  "name": "KiCad Buddy",
+  "description": "Registers the open KiCad project with the KiCad Buddy MCP server so an AI assistant can work on it.",
   "runtime": {
     "type": "python",
     "min_version": "3.9"
@@ -10,8 +10,8 @@
   "actions": [
     {
       "identifier": "register-project",
-      "name": "Agent Bridge: register project",
-      "description": "Tell the Agent Bridge MCP server which project is open in KiCad.",
+      "name": "KiCad Buddy: register project",
+      "description": "Tell the KiCad Buddy MCP server which project is open in KiCad.",
       "scopes": ["pcb", "schematic", "project_manager"],
       "entrypoint": "ipc_entry.py",
       "show-button": true,

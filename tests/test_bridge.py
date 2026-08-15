@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from kicad_bridge import config, libs, schdoc, sexpr
-from kicad_bridge.schdoc import Schematic
-from kicad_bridge.sexpr import Sym
+from kicad_buddy import config, libs, schdoc, sexpr
+from kicad_buddy.schdoc import Schematic
+from kicad_buddy.sexpr import Sym
 
 SAMPLE_SCH = """\
 (kicad_sch
@@ -139,7 +139,7 @@ def test_schematic_reads_symbols_and_skips_lib_cache(project: Path):
 
 
 def test_set_property_updates_and_creates(project: Path):
-    from kicad_bridge.tools.schematic import _set_property
+    from kicad_buddy.tools.schematic import _set_property
 
     document = Schematic.load(project / "demo.kicad_sch")
     symbol = document.find_symbol("R1")
@@ -300,7 +300,7 @@ def test_session_roundtrip(tmp_path: Path, monkeypatch):
 def test_tool_registration_is_complete():
     import asyncio
 
-    from kicad_bridge.server import build_server
+    from kicad_buddy.server import build_server
 
     tools = asyncio.run(build_server().list_tools())
     names = {t.name for t in tools}
@@ -316,8 +316,8 @@ def test_tool_registration_is_complete():
 
 def test_tools_return_structured_errors_without_kicad(tmp_path: Path, monkeypatch):
     """A tool that cannot reach KiCad must explain itself, not raise."""
-    from kicad_bridge.tools.common import wrap
-    from kicad_bridge.ipc import KiCadNotRunning
+    from kicad_buddy.tools.common import wrap
+    from kicad_buddy.ipc import KiCadNotRunning
 
     @wrap
     def boom():
@@ -329,7 +329,7 @@ def test_tools_return_structured_errors_without_kicad(tmp_path: Path, monkeypatc
 
 
 def test_cli_flag_flattening():
-    from kicad_bridge.kcli import _flatten
+    from kicad_buddy.kcli import _flatten
 
     flags = _flatten(
         {"layers": ["F.Cu", "B.Cu"], "exclude_dnp": True, "no_x2": False, "precision": 6}
@@ -338,7 +338,7 @@ def test_cli_flag_flattening():
 
 
 def test_action_catalogue_is_bundled_and_searchable():
-    from kicad_bridge import actions
+    from kicad_buddy import actions
 
     branches = actions.available_branches()
     assert "10.0" in branches and "9.0" in branches
@@ -368,7 +368,7 @@ def test_action_catalogue_is_bundled_and_searchable():
 
 
 def test_action_suggestions_for_a_wrong_name():
-    from kicad_bridge import actions
+    from kicad_buddy import actions
 
     hints = actions.suggest("pcbnew.Control.zoneFillAll")
     assert any("zoneFill" in h["action"] for h in hints)
@@ -376,7 +376,7 @@ def test_action_suggestions_for_a_wrong_name():
 
 def test_catalogues_differ_between_kicad_versions():
     """Version-specific catalogues exist because the names genuinely move."""
-    from kicad_bridge import actions
+    from kicad_buddy import actions
 
     ten = set(actions.load_catalogue("10.0")["actions"])
     nine = set(actions.load_catalogue("9.0")["actions"])
@@ -389,9 +389,9 @@ def test_add_symbol_uses_root_sheet_uuid_and_hides_custom_fields(project: Path, 
     import asyncio
     import json as _json
 
-    from kicad_bridge.server import build_server
+    from kicad_buddy.server import build_server
 
-    monkeypatch.setenv("KICAD_BRIDGE_PROJECT", str(project))
+    monkeypatch.setenv("KICAD_BUDDY_PROJECT", str(project))
     server = build_server()
     result = asyncio.run(
         server.call_tool(
@@ -444,7 +444,7 @@ def test_plugin_manifest_meets_kicads_runtime_rules():
     manifest_path = (
         _Path(__file__).resolve().parent.parent
         / "src"
-        / "kicad_bridge"
+        / "kicad_buddy"
         / "plugin"
         / "plugin.json"
     )
@@ -524,7 +524,7 @@ def test_new_copper_is_sized_from_the_netclass():
     KiCad renders the geometry and DRC then rejects it, which is a slow way to
     find out. Sizes fall back to the net's netclass instead.
     """
-    from kicad_bridge.tools.pcb import _netclass_sizes, _netclass_value
+    from kicad_buddy.tools.pcb import _netclass_sizes, _netclass_value
 
     default = _FakeNetClass("Default", track_width=250000, via_diameter=600000, via_drill=300000)
     power = _FakeNetClass("Power", track_width=500000, via_diameter=800000, via_drill=400000)
@@ -544,7 +544,7 @@ def test_new_copper_is_sized_from_the_netclass():
 
 
 def test_netclass_lookup_degrades_quietly_on_older_kipy():
-    from kicad_bridge.tools.pcb import _netclass_sizes, _netclass_value
+    from kicad_buddy.tools.pcb import _netclass_sizes, _netclass_value
 
     by_net, fallback = _netclass_sizes(_FakeBoard({}, explode=True))
     assert by_net == {} and fallback is None

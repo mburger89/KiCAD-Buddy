@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 # Written by the in-KiCad action plugin, read by the MCP server.
-SESSION_DIR = Path(os.environ.get("KICAD_BRIDGE_HOME", Path.home() / ".kicad-agent-bridge"))
+SESSION_DIR = Path(os.environ.get("KICAD_BUDDY_HOME", Path.home() / ".kicad-buddy"))
 SESSION_FILE = SESSION_DIR / "session.json"
 LOG_FILE = SESSION_DIR / "bridge.log"
 
@@ -134,7 +134,7 @@ def plugin_install_dir() -> Path:
     base = dirs[0] if dirs else (Path.home() / "Documents" / "KiCad" / "10.0")
     # Underscores, not hyphens: KiCad's legacy plugin loader imports this folder as a
     # Python package, and a hyphenated name is not a valid module name.
-    return base / "plugins" / "kicad_agent_bridge"
+    return base / "plugins" / "kicad_buddy"
 
 
 @dataclass
@@ -186,7 +186,7 @@ def write_session(session: Session) -> None:
 def resolve_project(hint: str | None = None) -> Session:
     """Resolve which KiCad project we are operating on.
 
-    Precedence: explicit hint -> KICAD_BRIDGE_PROJECT env -> session file written by
+    Precedence: explicit hint -> KICAD_BUDDY_PROJECT env -> session file written by
     the in-KiCad plugin -> single project found in the current working directory.
     """
     if hint:
@@ -196,7 +196,7 @@ def resolve_project(hint: str | None = None) -> Session:
             return session
         raise FileNotFoundError(f"No KiCad project found at {hint}")
 
-    env_hint = os.environ.get("KICAD_BRIDGE_PROJECT")
+    env_hint = os.environ.get("KICAD_BUDDY_PROJECT")
     if env_hint:
         session = _session_from_path(Path(env_hint).expanduser())
         if session:
@@ -213,8 +213,8 @@ def resolve_project(hint: str | None = None) -> Session:
         return cwd_session
 
     raise FileNotFoundError(
-        "No active KiCad project. Open a project in KiCad and click the Agent Bridge "
-        "toolbar button, pass an explicit project path, or set KICAD_BRIDGE_PROJECT."
+        "No active KiCad project. Open a project in KiCad and click the KiCad Buddy "
+        "toolbar button, pass an explicit project path, or set KICAD_BUDDY_PROJECT."
     )
 
 

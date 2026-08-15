@@ -21,7 +21,7 @@ except Exception:  # pragma: no cover - defensive, runs inside KiCad's startup
     try:
         from pathlib import Path
 
-        log = Path.home() / ".kicad-agent-bridge" / "bridge.log"
+        log = Path.home() / ".kicad-buddy" / "bridge.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as handle:
             handle.write("SWIG action plugin failed to register:\n")

@@ -39,8 +39,8 @@ def install_plugin(force: bool = False, target: str | Path | None = None) -> dic
     return {
         "ok": True,
         "message": (
-            f"Installed the Agent Bridge plugin to {destination}. "
-            "Restart KiCad, then click the Agent Bridge button in the PCB editor "
+            f"Installed the KiCad Buddy plugin to {destination}. "
+            "Restart KiCad, then click the KiCad Buddy button in the PCB editor "
             "toolbar to register the open project with this session."
         ),
         "path": str(destination),

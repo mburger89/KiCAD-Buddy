@@ -1,4 +1,4 @@
-"""MCP server entry point for the KiCad Agent Bridge."""
+"""MCP server entry point for the KiCad Buddy."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ Start with kicad_status. Before a fab order, pcb_run_drc with schematic parity.
 """
 
 
-def build_server(name: str = "kicad-agent-bridge") -> Any:
+def build_server(name: str = "kicad-buddy") -> Any:
     # mcp 2.0 renamed FastMCP to MCPServer and moved it to mcp.server.mcpserver.
     # The surface we use - .tool(), .list_tools(), .run() - is identical, so both
     # spellings work behind this import.
@@ -48,7 +48,7 @@ def build_server(name: str = "kicad-agent-bridge") -> Any:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="kicad-bridge",
+        prog="kicad-buddy",
         description="MCP server exposing KiCad's PCB, schematic, export and library tools.",
     )
     parser.add_argument(

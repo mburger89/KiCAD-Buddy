@@ -51,10 +51,10 @@ jobs:
           cd "$RUNNER_TEMP"
           python - <<'PY'
           import asyncio, pathlib
-          import kicad_bridge
-          from kicad_bridge.server import build_server
+          import kicad_buddy
+          from kicad_buddy.server import build_server
 
-          root = pathlib.Path(kicad_bridge.__file__).parent
+          root = pathlib.Path(kicad_buddy.__file__).parent
           for required in (
               "data/actions-10.0.json",
               "data/actions-9.0.json",
@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/p/kicad-agent-bridge
+      url: https://test.pypi.org/p/kicad-buddy
     permissions:
       id-token: write
     steps:
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/kicad-agent-bridge
+      url: https://pypi.org/p/kicad-buddy
     permissions:
       id-token: write
     steps:

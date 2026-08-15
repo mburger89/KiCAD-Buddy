@@ -3,7 +3,7 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kicad-agent-bridge"
+name = "kicad-buddy"
 version = "0.1.0"
 description = "MCP server exposing KiCad's PCB, schematic, export and library tooling to AI assistants"
 readme = "README.md"
@@ -33,11 +33,16 @@ dependencies = [
     "kicad-python>=0.7.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/mburger89/KiCAD-Buddy"
+Repository = "https://github.com/mburger89/KiCAD-Buddy"
+Issues = "https://github.com/mburger89/KiCAD-Buddy/issues"
+
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 
 [project.scripts]
-kicad-bridge = "kicad_bridge.server:main"
+kicad-buddy = "kicad_buddy.server:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -46,4 +51,4 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"kicad_bridge" = ["plugin/*", "plugin/resources/*", "data/*.json"]
+"kicad_buddy" = ["plugin/*", "plugin/resources/*", "data/*.json"]

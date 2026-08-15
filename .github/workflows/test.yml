@@ -56,10 +56,10 @@ jobs:
         run: |
           python - <<'PY'
           import asyncio, pathlib
-          import kicad_bridge
-          from kicad_bridge.server import build_server
+          import kicad_buddy
+          from kicad_buddy.server import build_server
 
-          root = pathlib.Path(kicad_bridge.__file__).parent
+          root = pathlib.Path(kicad_buddy.__file__).parent
           for required in (
               "data/actions-10.0.json",
               "data/actions-9.0.json",
@@ -76,4 +76,4 @@ jobs:
           PY
 
       - name: Console script is on PATH
-        run: kicad-bridge --help
+        run: kicad-buddy --help

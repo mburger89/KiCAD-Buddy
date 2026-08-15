@@ -196,7 +196,7 @@ def register(mcp: Any) -> None:
         root = [
             Sym("kicad_symbol_lib"),
             [Sym("version"), 20241209],
-            [Sym("generator"), "kicad-agent-bridge"],
+            [Sym("generator"), "kicad-buddy"],
             [Sym("generator_version"), "10.0"],
         ]
         sexpr.write_file(target, root, backup=False)
