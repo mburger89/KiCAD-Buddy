@@ -190,10 +190,9 @@ def describe_footprint(footprint: Any, include_pads: bool = False) -> dict[str, 
         "orientation_deg": round(footprint.orientation.degrees, 4),
         "locked": bool(footprint.locked),
     }
-    try:
-        data["sheet_path"] = str(footprint.sheet_path.path)
-    except Exception:
-        pass
+    sheet_path = sheet_path_text(footprint)
+    if sheet_path:
+        data["sheet_path"] = sheet_path
     try:
         attrs = footprint.attributes
         data["attributes"] = {
@@ -228,6 +227,23 @@ def field_text(footprint: Any, attribute: str) -> str:
     if isinstance(text, str):
         return text
     return str(getattr(text, "value", "") or "")
+
+
+def sheet_path_text(footprint: Any) -> str:
+    """A footprint's sheet path as KiCad writes it: ``/<uuid>/<uuid>``.
+
+    In kipy 0.7.1 ``SheetPath.path`` is a list of ``KIID`` protobuf messages,
+    not strings - the uuid sits on ``.value``. Taking ``str()`` of the list
+    yields protobuf text format, which is how ``[value: "..."\n]`` used to end
+    up in tool output.
+    """
+    try:
+        parts = footprint.sheet_path.path
+    except Exception:
+        return ""
+    uuids = [p if isinstance(p, str) else str(getattr(p, "value", "") or "") for p in parts]
+    uuids = [u for u in uuids if u]
+    return "/" + "/".join(uuids) if uuids else ""
 
 
 def describe_pad(pad: Any) -> dict[str, Any]:

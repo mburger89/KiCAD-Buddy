@@ -573,3 +573,19 @@ def test_netclass_lookup_degrades_quietly_on_older_kipy():
     assert by_net == {} and fallback is None
     # and then every lookup is None, so the tools raise instead of writing zeros
     assert _netclass_value(by_net, fallback, "GND", "track_width") is None
+
+
+def test_sheet_path_text_renders_kiid_messages_as_a_plain_path():
+    """kipy hands back KIID protobuf messages; str() of the list leaked
+    protobuf text format (``[value: "..."\\n]``) into tool output."""
+    from types import SimpleNamespace as NS
+
+    from kicad_buddy import ipc
+
+    def footprint(*parts):
+        return NS(sheet_path=NS(path=list(parts)))
+
+    assert ipc.sheet_path_text(footprint(NS(value="aaa"), NS(value="bbb"))) == "/aaa/bbb"
+    assert ipc.sheet_path_text(footprint("aaa")) == "/aaa"
+    assert ipc.sheet_path_text(footprint()) == ""
+    assert ipc.sheet_path_text(NS()) == ""
