@@ -62,6 +62,15 @@ so anything new should be introspected against a running KiCad first:
   `project.path == ""` and `project.name == ""`, with just a bare filename in
   `board_filename`. Never treat that as a directory — `Path("")` is `Path(".")`,
   which *is* a directory, so it silently resolves to the working directory.
+- **Stackup** (`board.get_stackup()`, verified on 10.0.8 / kipy 0.9.2): `BoardStackup`
+  has `layers, finish.type_name, impedance.is_controlled, edge`. Each
+  `BoardStackupLayer` has `layer, user_name, type, enabled, thickness` (nm, int),
+  `material_name, color` (`.red/.green/.blue/.alpha`, all 0 when unset), plus one of
+  `dielectric` (`.type` core/prepreg, `.layers[]` sub-layers with `epsilon_r,
+  loss_tangent, material_name, thickness`), `soldermask` (`epsilon_r, loss_tangent,
+  material_name, thickness`) or `silkscreen` (`material_name`), else `None`. Dielectrics
+  report `layer == BL_UNDEFINED` and an empty `user_name`; `type` is a plain int
+  (`BSLT_*`). The details objects need KiCad 10.0.6+. See `ipc.describe_stackup`.
 - `GetOpenDocuments(DOCTYPE_PROJECT)` has **no handler** on 10.0.5.
 - `RefreshEditor` has **no handler** on 10.0.5, so `kicad_refresh_editor` cannot
   work there. It now raises an actionable error instead of falsely reporting
@@ -207,8 +216,6 @@ Exercised against KiCad 10.0.5 on macOS with a real, fully-routed 4-layer board.
 ### Still unverified
 
 - `pcb_add_graphics` polygon construction (`PolygonWithHoles` outline API).
-- `pcb_stackup` attribute names — and given how many other kipy attribute guesses
-  were wrong, assume these are too until introspected.
 - `sch_add_symbol` instance paths on **hierarchical** designs — only flat
   schematics (`sheets: []`) have been exercised, so the multi-sheet path still
   writes the root sheet uuid untested.

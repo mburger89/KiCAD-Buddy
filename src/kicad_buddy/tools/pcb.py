@@ -259,24 +259,9 @@ def register(mcp: Any) -> None:
     def pcb_stackup() -> dict[str, Any]:
         """Board stackup: every layer with its material, thickness and dielectric."""
         brd = ipc.board()
-        stackup = brd.get_stackup()
-        layers = []
-        for layer in getattr(stackup, "layers", []):
-            entry: dict[str, Any] = {}
-            for attribute in (
-                "name", "type", "material", "thickness", "epsilon_r", "loss_tangent", "color",
-            ):
-                value = getattr(layer, attribute, None)
-                if value not in (None, "", 0):
-                    entry[attribute] = ipc.mm(value) if attribute == "thickness" else value
-            try:
-                entry["layer"] = ipc.layer_name(layer.layer)
-            except Exception:
-                pass
-            layers.append(entry)
         return {
             "copper_layers": brd.get_copper_layer_count(),
-            "layers": layers,
+            **ipc.describe_stackup(brd.get_stackup()),
         }
 
     @mcp.tool()

@@ -589,3 +589,61 @@ def test_sheet_path_text_renders_kiid_messages_as_a_plain_path():
     assert ipc.sheet_path_text(footprint("aaa")) == "/aaa"
     assert ipc.sheet_path_text(footprint()) == ""
     assert ipc.sheet_path_text(NS()) == ""
+
+
+def test_describe_stackup_is_json_safe_and_omits_unset_values():
+    """pcb_stackup guessed attribute names and returned raw protobuf values;
+    this pins the shape observed on KiCad 10.0.8 (kipy BoardStackup)."""
+    from types import SimpleNamespace as NS
+
+    import kipy.board_types as bt
+    from kipy.proto.board import board_pb2 as pb
+
+    from kicad_buddy import ipc
+
+    BL, LT, DT = bt.BoardLayer, pb.BoardStackupLayerType, pb.BoardStackupDielectricType
+    no_colour = NS(red=0.0, green=0.0, blue=0.0, alpha=0.0)
+
+    def layer(kind, thickness_nm, **kw):
+        base = dict(
+            layer=BL.BL_UNDEFINED, enabled=True, type=kind, thickness=thickness_nm,
+            user_name="", material_name="", color=no_colour,
+            dielectric=None, soldermask=None, silkscreen=None,
+        )
+        base.update(kw)
+        return NS(**base)
+
+    copper = layer(LT.BSLT_COPPER, 35000, layer=BL.BL_F_Cu, user_name="F.Cu",
+                   material_name="copper", color=NS(red=1.0, green=0.5, blue=0.0, alpha=1.0))
+    mask = layer(LT.BSLT_SOLDERMASK, 10000, layer=BL.BL_F_Mask, user_name="F.Mask",
+                 soldermask=NS(epsilon_r=3.3, loss_tangent=0.0, material_name="Not specified",
+                               thickness=10000))
+    silk = layer(LT.BSLT_SILKSCREEN, 0, layer=BL.BL_F_SilkS, user_name="F.Silkscreen",
+                 silkscreen=NS(material_name="Not specified"))
+    fr4 = NS(epsilon_r=4.4, loss_tangent=0.02, material_name="FR4", thickness=210400)
+    prepreg = layer(LT.BSLT_DIELECTRIC, 210400,
+                    dielectric=NS(type=DT.BSDT_PREPREG, layers=[fr4]))
+    mixed = layer(LT.BSLT_DIELECTRIC, 300000, enabled=False,
+                  dielectric=NS(type=DT.BSDT_CORE, layers=[
+                      NS(epsilon_r=4.4, loss_tangent=0.0, material_name="FR4", thickness=100000),
+                      NS(epsilon_r=3.5, loss_tangent=0.0, material_name="", thickness=200000)]))
+
+    stackup = NS(
+        layers=[silk, mask, copper, prepreg, mixed],
+        finish=NS(type_name="ENIG"),
+        impedance=NS(is_controlled=True),
+    )
+    result = ipc.describe_stackup(stackup)
+    json.dumps(result)  # must not raise
+
+    silk_d, mask_d, copper_d, pre_d, mixed_d = result["layers"]
+    assert silk_d == {"type": "silkscreen", "enabled": True, "layer": "F.SilkS",
+                      "user_name": "F.Silkscreen", "thickness_mm": 0.0}
+    assert mask_d["epsilon_r"] == 3.3 and "material" not in mask_d  # "Not specified" dropped
+    assert copper_d["material"] == "copper" and copper_d["color"] == "#ff8000"
+    assert pre_d["type"] == "dielectric" and "layer" not in pre_d and "user_name" not in pre_d
+    assert pre_d["dielectric_type"] == "prepreg"
+    assert (pre_d["material"], pre_d["epsilon_r"], pre_d["loss_tangent"]) == ("FR4", 4.4, 0.02)
+    assert [s["thickness_mm"] for s in mixed_d["sublayers"]] == [0.1, 0.2]
+    assert result["total_thickness_mm"] == 0.2554  # disabled layer excluded
+    assert result["finish"] == "ENIG" and result["impedance_controlled"] is True

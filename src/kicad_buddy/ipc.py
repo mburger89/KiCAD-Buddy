@@ -315,6 +315,86 @@ def describe_zone(zone: Any) -> dict[str, Any]:
     return data
 
 
+_UNSET_MATERIALS = ("", "Not specified")
+
+
+def _material_props(source: Any) -> dict[str, Any]:
+    """epsilon_r / loss_tangent / material / thickness_mm of a stackup record, unset ones omitted."""
+    out: dict[str, Any] = {}
+    material = getattr(source, "material_name", "")
+    if material not in _UNSET_MATERIALS:
+        out["material"] = material
+    for attribute in ("epsilon_r", "loss_tangent"):
+        value = getattr(source, attribute, 0)
+        if value:
+            out[attribute] = round(value, 6)
+    thickness = getattr(source, "thickness", 0)
+    if thickness:
+        out["thickness_mm"] = mm(thickness)
+    return out
+
+
+def describe_stackup_layer(layer: Any) -> dict[str, Any]:
+    """One ``BoardStackupLayer`` as a JSON-safe dict (mm). Unset values are omitted."""
+    import kipy.board_types as board_types
+    from kipy.proto.board import board_pb2
+
+    entry: dict[str, Any] = {
+        "type": enum_name(board_pb2.BoardStackupLayerType, layer.type, "BSLT_").lower(),
+        "enabled": bool(layer.enabled),
+    }
+    # Dielectrics sit between copper layers and report BL_UNDEFINED.
+    if layer.layer != board_types.BoardLayer.BL_UNDEFINED:
+        entry["layer"] = layer_name(layer.layer)
+    if layer.user_name:
+        entry["user_name"] = layer.user_name
+    # Copper carries its material on the layer itself; dielectrics, mask and
+    # silk carry it on the type-specific details object below.
+    entry.update(_material_props(layer))
+    entry["thickness_mm"] = mm(layer.thickness)
+
+    details = layer.soldermask or layer.silkscreen
+    if details is not None:
+        for key, value in _material_props(details).items():
+            entry.setdefault(key, value)
+
+    dielectric = layer.dielectric
+    if dielectric is not None:
+        kind = enum_name(board_pb2.BoardStackupDielectricType, dielectric.type, "BSDT_").lower()
+        if kind not in ("unknown", "none"):
+            entry["dielectric_type"] = kind
+        sublayers = [_material_props(sub) for sub in dielectric.layers]
+        if len(sublayers) == 1:
+            for key, value in sublayers[0].items():
+                if key != "thickness_mm":
+                    entry[key] = value
+        elif sublayers:
+            entry["sublayers"] = sublayers
+
+    color = layer.color
+    if color.alpha > 0:
+        entry["color"] = "#" + "".join(
+            f"{round(channel * 255):02x}" for channel in (color.red, color.green, color.blue)
+        )
+    return entry
+
+
+def describe_stackup(stackup: Any) -> dict[str, Any]:
+    """A ``BoardStackup`` as a JSON-safe dict: layers, finish, impedance flag, thickness (mm)."""
+    layers = [describe_stackup_layer(layer) for layer in stackup.layers]
+    result: dict[str, Any] = {
+        "layers": layers,
+        "total_thickness_mm": round(
+            sum(item["thickness_mm"] for item in layers if item["enabled"]), 6
+        ),
+        "impedance_controlled": bool(stackup.impedance.is_controlled),
+    }
+    finish = stackup.finish.type_name
+    if finish:
+        result["finish"] = finish
+    return result
+
+
 def describe_text(text: Any) -> dict[str, Any]:
     return {
         "id": item_id(text),
